@@ -1,6 +1,7 @@
 import cv2
 import imagehash
 import argparse
+import subprocess
 from PIL import Image
 
 def find_similar_frames(video_path, min_time_gap=2.0, similarity_threshold=3):
@@ -15,7 +16,7 @@ def find_similar_frames(video_path, min_time_gap=2.0, similarity_threshold=3):
     cap = cv2.VideoCapture(video_path)
     if not cap.isOpened():
         print(f"Error: Could not open video {video_path}")
-        return
+        return []
 
     fps = cap.get(cv2.CAP_PROP_FPS)
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
@@ -121,8 +122,37 @@ if __name__ == "__main__":
     args = parser.parse_args()
     
     # Run the function with parsed arguments
-    find_similar_frames(
+    found_matches = find_similar_frames(
         video_path=args.video_file, 
         min_time_gap=args.min_gap,
         similarity_threshold=args.threshold
     )
+    
+    # Step 3: Automatically extract the loops using FFmpeg
+    if found_matches:
+        print("\nStarting FFmpeg extraction for found loops...")
+        for match in found_matches:
+            start_frame = match[0]
+            end_frame = match[1]
+            
+            # Generate a unique output filename for each loop
+            output_filename = f"loop_{start_frame:05d}_to_{end_frame:05d}.mp4"
+            
+            # Construct the FFmpeg command as a list of arguments
+            ffmpeg_command = [
+                "ffmpeg",
+                "-y",  # Overwrite output files automatically
+                "-i", args.video_file,
+                "-vf", f"trim=start_frame={start_frame}:end_frame={end_frame},setpts=PTS-STARTPTS",
+                "-fps_mode", "cfr",
+                "-an",
+                output_filename
+            ]
+            
+            print(f"\nExtracting: {output_filename}")
+            print(f"Command: {' '.join(ffmpeg_command)}")
+            
+            # Execute the command
+            subprocess.run(ffmpeg_command)
+            
+        print("\nAll extractions complete!")
